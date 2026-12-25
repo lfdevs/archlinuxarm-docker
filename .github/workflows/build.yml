@@ -2,7 +2,7 @@ name: Build Arch Linux ARM Docker Image
 
 on:
   schedule:
-    - cron: '0 0 8 * *'
+    - cron: '18 12 * * 5'
   workflow_dispatch:
 
 env:

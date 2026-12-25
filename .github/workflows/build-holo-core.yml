@@ -2,7 +2,7 @@ name: Build Holo core Docker Image
 
 on:
   schedule:
-    - cron: '0 0 * * 0'
+    - cron: '18 11 * * 5'
   workflow_dispatch:
 
 env:
