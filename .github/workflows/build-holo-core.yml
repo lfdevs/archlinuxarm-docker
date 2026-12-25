@@ -28,7 +28,9 @@ jobs:
       - name: Download Holo core rootfs
         run: |
           set -euo pipefail
-          curl --fail --location --retry 5 --output /tmp/holo-core.rootfs.zst "$ROOTFS_URL"
+          # Valve distributes this rootfs over HTTPS without separate verification files.
+          curl --fail --location --retry 5 --proto '=https' --proto-redir '=https' \
+            --output /tmp/holo-core.rootfs.zst "$ROOTFS_URL"
           test -s /tmp/holo-core.rootfs.zst
 
       - name: Import Holo core rootfs

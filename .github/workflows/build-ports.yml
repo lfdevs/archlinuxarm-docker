@@ -50,17 +50,14 @@ jobs:
           set -euo pipefail
           bootstrap=/tmp/archlinux-bootstrap-aarch64.tar.zst
           signature="${bootstrap}.sig"
-          curl --fail --location --retry 3 --output "$bootstrap" "$DRZEE_BOOTSTRAP_URL"
-          curl --fail --location --retry 3 --output "$signature" "$DRZEE_BOOTSTRAP_SIG_URL"
+          curl_args=(--fail --location --retry 3 --proto '=https' --proto-redir '=https')
+          curl "${curl_args[@]}" --output "$bootstrap" "$DRZEE_BOOTSTRAP_URL"
+          curl "${curl_args[@]}" --output "$signature" "$DRZEE_BOOTSTRAP_SIG_URL"
 
           GNUPGHOME="$(mktemp -d)"
           export GNUPGHOME
-          chmod 700 "$GNUPGHOME"
           gpg --batch --import keys/drzee.gpg
-          fingerprint=$(gpg --batch --with-colons --show-keys keys/drzee.gpg |
-            awk -F: '$1 == "fpr" { print $10; exit }')
-          test "$fingerprint" = "$DRZEE_KEY_FINGERPRINT"
-          gpg --batch --verify "$signature" "$bootstrap"
+          gpg --batch --assert-signer "$DRZEE_KEY_FINGERPRINT" --verify "$signature" "$bootstrap"
 
           mkdir /tmp/drzee-rootfs
           sudo tar --zstd --extract --file "$bootstrap" \

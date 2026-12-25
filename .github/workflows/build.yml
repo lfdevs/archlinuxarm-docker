@@ -5,6 +5,11 @@ on:
     - cron: '0 0 8 * *'
   workflow_dispatch:
 
+env:
+  ARM_BOOTSTRAP_URL: http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+  # Arch Linux ARM Build System key from the official archlinuxarm-keyring.
+  ARM_BOOTSTRAP_SIGNER: 68B3537F39A313B3E574D06777193F152BDBE6A6
+
 jobs:
   build-base-devel:
     runs-on: ubuntu-26.04-arm
@@ -21,13 +26,31 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Download Arch Linux ARM rootfs
+      - name: Verify and import Arch Linux ARM bootstrap
         run: |
-          curl -L -o /tmp/ArchLinuxARM-aarch64-latest.tar.gz \
-            http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+          set -euo pipefail
+          bootstrap_dir=$(mktemp -d)
+          trap 'rm -rf -- "$bootstrap_dir"' EXIT
+          bootstrap_name=${ARM_BOOTSTRAP_URL##*/}
+          bootstrap="$bootstrap_dir/$bootstrap_name"
+          curl_args=(--fail --location --retry 3 --proto '=http,https' --proto-redir '=http,https')
+          curl "${curl_args[@]}" --output "$bootstrap" "$ARM_BOOTSTRAP_URL"
+          curl "${curl_args[@]}" --output "$bootstrap.md5" "$ARM_BOOTSTRAP_URL.md5"
+          curl "${curl_args[@]}" --output "$bootstrap.sig" "$ARM_BOOTSTRAP_URL.sig"
 
-      - name: Import bootstrap image
-        run: docker import /tmp/ArchLinuxARM-aarch64-latest.tar.gz alarm-builder
+          read -r expected_md5 checksum_name < "$bootstrap.md5"
+          if [[ ! "$expected_md5" =~ ^[[:xdigit:]]{32}$ || "$checksum_name" != "$bootstrap_name" ]]; then
+            echo "Invalid MD5 manifest for $bootstrap_name" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$expected_md5" "$bootstrap" | md5sum --check --strict
+
+          export GNUPGHOME="$bootstrap_dir/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --import keys/archlinuxarm-builder.asc
+          gpg --batch --assert-signer "$ARM_BOOTSTRAP_SIGNER" --verify "$bootstrap.sig" "$bootstrap"
+
+          docker import "$bootstrap" alarm-builder
 
       - name: Build rootfs
         run: |
